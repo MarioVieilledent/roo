@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type SendBody } from '../api';
-import type { Conversation, LiveReply, Message } from '../types';
+import { modelLabel } from '../lib/images';
+import type { Conversation, ImageProgress, LiveReply, Message } from '../types';
 
 // Survive navigation between conversations so coming back is instant.
 const convCache = new Map<string, Conversation>();
 const liveCache = new Map<string, LiveReply>();
 
-const emptyLive = (model: string, think: boolean): LiveReply => ({
-  model,
-  think,
+const emptyLive = (body: SendBody): LiveReply => ({
+  model: body.image ? modelLabel(body.image.diffusionModel) : body.model,
+  think: body.think,
   startedAt: new Date().toISOString(),
   thinking: '',
   content: '',
+  ...(body.image
+    ? { kind: 'image' as const, image: { phase: 'queued' as const, steps: body.image.steps, width: body.image.width, height: body.image.height } }
+    : {}),
 });
 
 function appendOnce(c: Conversation, message: Message): Conversation {
@@ -117,6 +121,10 @@ export function useConversation(id: string | null, onChange: () => void) {
         pending.content += d.content ?? '';
         if (!raf) raf = requestAnimationFrame(flush);
       });
+      es.addEventListener('progress', (e) => {
+        const image = JSON.parse((e as MessageEvent).data) as ImageProgress;
+        updateLive(cid, (l) => (l ? { ...l, kind: 'image', image } : l));
+      });
       es.addEventListener('done', (e) => {
         finish();
         const { message } = JSON.parse((e as MessageEvent).data) as { message: Message };
@@ -165,7 +173,7 @@ export function useConversation(id: string | null, onChange: () => void) {
       if (!id) {
         const created = await api.create(body);
         convCache.set(created.id, created);
-        liveCache.set(created.id, emptyLive(body.model, body.think));
+        liveCache.set(created.id, emptyLive(body));
         onChangeRef.current();
         return created.id;
       }
@@ -173,11 +181,12 @@ export function useConversation(id: string | null, onChange: () => void) {
         role: 'user',
         content: body.content,
         createdAt: now,
+        ...(body.mode ? { mode: body.mode } : {}),
         ...(body.attachments?.length ? { attachments: body.attachments } : {}),
       };
       const before = conv;
       updateConv((c) => ({ ...c, messages: [...c.messages, userMsg], generating: true }));
-      updateLive(id, emptyLive(body.model, body.think));
+      updateLive(id, emptyLive(body));
       try {
         const fresh = await api.send(id, body);
         if (idRef.current !== id) return null;

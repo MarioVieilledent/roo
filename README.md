@@ -1,6 +1,6 @@
 # Roo ✦
 
-A Gemini-style chat app for local [Ollama](https://ollama.com) models.
+A Gemini-style chat app for local [Ollama](https://ollama.com) models, with image generation through [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp).
 Frontend: Vite + React 19. Backend: Node.js + TypeScript (Express 5).
 
 ![app_image_preview](app_image_preview.png)
@@ -28,7 +28,16 @@ npm run dev            # API on :6500, UI on http://localhost:6400
   - record from the microphone with 🎤 (live waveform, discard / keep, or send right away; 5 min max);
   - attachments are processed in the browser: images are re-encoded to JPEG/PNG with phone-photo rotation applied and scaled to ≤ 2048 px; audio of any format the browser can decode (WebM/Opus, M4A, MP3, OGG…) is converted to 16 kHz mono WAV, which Ollama accepts;
   - files are stored once (content-addressed) in `data/conversations/attachments/` and linked from the conversation's Markdown. Unused files are cleaned up after a conversation is deleted.
+- **Image generation** with stable-diffusion.cpp's `sd-cli` (see [Images](#images) below).
 - **Stop button**, tokens/s stats, copy buttons, and dark/light themes from the OS setting. Works on desktop and phone.
+
+### Images
+
+The composer has a **Chat / Image** switch. You can change it on any message, so one conversation can mix answers and images. Image prompts are not sent to the chat model.
+
+- **Models:** the topbar picker lists the diffusion models found in the models folder. The settings pill in the composer sets the size (8 presets, from 512² to 21:9), steps, guidance, seed (random by default), text encoder and VAE. Files are scanned recursively and sorted by guessing from their folder or name (`vae`/`ae` → VAE, `qwen`/`t5`/`clip`/… → text encoder, everything else → diffusion). Every picker still lists every file, in case a guess is wrong. The defaults are `z_image_turbo-Q3_K.gguf`, `Qwen3-4B-Instruct-2507-Q4_K_M.gguf` and `ae.safetensors` when they exist.
+- **Queue and progress:** there is one GPU, so one job runs at a time across all conversations. Others wait and show how many images are ahead of them. Progress comes from sd-cli's own output: loading, step *n* of *N* with time remaining, then decoding. Like text replies, a generation runs on the server, so you can leave the conversation and come back. **Stop** kills sd-cli, or removes the job from the queue if it hasn't started.
+- **Library:** images are saved in `data/images/` as `<id>.png` plus `<id>.json`, which holds the prompt, every parameter, the seed actually used and the duration. The sidebar shows recent images and links to the **Library** page: images grouped by day, with search. Each image opens a viewer with its prompt and parameters and these actions: *Reuse settings* (same prompt, settings and seed), *Download*, *Open chat* and *Delete*. Deleting a conversation keeps its images.
 
 ### Markdown (no libraries, no API calls)
 
@@ -51,6 +60,15 @@ While streaming, only the block being written re-renders, and unfinished constru
 | `PORT`              | `6500`                   | API port                         |
 | `HOST`              | `0.0.0.0`                | API bind address (all interfaces) |
 | `CONVERSATIONS_DIR` | `./data/conversations`   | Where the `.md` files are stored |
+| `IMAGES_DIR`        | `./data/images`          | Generated images and their metadata |
+| `SD_DIR`            | `../stablediffusion.cpp` | stable-diffusion.cpp checkout (relative to this repo) |
+| `SD_CLI`            | `$SD_DIR/build/bin/sd-cli` | The `sd-cli` executable |
+| `SD_MODELS_DIR`     | `$SD_DIR/models`         | Where model files are looked for |
+| `SD_BACKEND`        | `te=cpu,vae=cpu,diffusion=vulkan0` | `--backend` (empty to omit) |
+| `SD_THREADS`        | `6`                      | `--threads` (empty to omit) |
+| `SD_OFFLOAD_TO_CPU` | `1`                      | `--offload-to-cpu` (`0` to omit) |
+| `SD_FLASH_ATTN`     | `off,diffusion=on`       | `--flash-attn` (empty to omit) |
+| `SD_EXTRA_ARGS`     | (none)                   | Extra arguments for every `sd-cli` run |
 
 ## Layout
 
@@ -61,9 +79,14 @@ server/src/
   generation.ts   server-side generations with snapshot + live fan-out
   store.ts        Markdown (de)serialization of conversations
   attachments.ts  content-addressed image/audio storage
+  diffusion.ts    sd-cli: model scan, queue, progress parsing
+  images.ts       generated images (PNG + JSON metadata)
 client/src/
   markdown/       parser.ts, highlight.ts, latex.ts, Markdown.tsx
   hooks/          useConversation (SSE subscribe/resume), useStickToBottom, useRecorder
   lib/media.ts    image/audio normalization (canvas, Web Audio → WAV)
+  lib/images.ts   size presets, image settings, formatting
   components/     Sidebar, Welcome (status + models), Composer, Attachments, ThinkingBox, …
+                  ImageOptions, ImageMessage, ImageViewer, Library, ImageWelcome, ImageModelPicker
+  images.css      styles of the image features
 ```

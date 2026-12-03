@@ -3,10 +3,10 @@ import { copyText } from '../lib/clipboard';
 import { Markdown } from '../markdown/Markdown';
 import type { LiveReply, Message } from '../types';
 import { MessageAttachments } from './Attachments';
-import { AlertIcon, CheckIcon, CopyIcon, Spark } from './Icons';
+import { AlertIcon, CheckIcon, CopyIcon, PaletteIcon, Spark } from './Icons';
 import { ThinkingBox } from './ThinkingBox';
 
-function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -29,6 +29,11 @@ function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) 
 export const UserMessage = memo(function UserMessage({ message }: { message: Message }) {
   return (
     <div className="msg user">
+      {message.mode === 'image' && (
+        <span className="bubble-mode">
+          <PaletteIcon size={14} /> Image
+        </span>
+      )}
       {message.attachments?.length ? <MessageAttachments attachments={message.attachments} /> : null}
       {message.content && <div className="bubble">{message.content}</div>}
       {message.content && (

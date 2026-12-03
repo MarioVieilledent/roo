@@ -29,6 +29,11 @@ import type { Attachment, Conversation, ConversationMeta, Message } from './type
  *   <!-- message {"role":"assistant","model":"qwen3",...} -->
  *   ### ✨ Assistant · qwen3
  *
+ *   (an image reply has `"mode":"image"` and its metadata in the comment)
+ *   <!-- image -->
+ *   ![a red fox in the snow](../images/20261204-101500-k3x9q2.png)
+ *   <!-- /image -->
+ *
  *   <!-- thinking -->
  *   <details><summary>Thinking</summary>
  *   ...
@@ -46,7 +51,11 @@ export class ConversationStore {
   private cache = new Map<string, { mtimeMs: number; conv: Conversation }>();
   private writeQueues = new Map<string, Promise<void>>();
 
-  constructor(readonly dir: string) {}
+  /** `imagesHref`: the images directory, relative to this one, for the Markdown links. */
+  constructor(
+    readonly dir: string,
+    private imagesHref = '../images',
+  ) {}
 
   async init() {
     await mkdir(this.dir, { recursive: true });
@@ -118,7 +127,7 @@ export class ConversationStore {
       .then(async () => {
         const file = this.file(conv.id);
         const tmp = `${file}.${process.pid}.tmp`;
-        await writeFile(tmp, serializeConversation(conv), 'utf8');
+        await writeFile(tmp, serializeConversation(conv, this.imagesHref), 'utf8');
         await rename(tmp, file);
         const { mtimeMs } = await stat(file);
         this.cache.set(conv.id, { mtimeMs, conv: structuredClone(conv) });
@@ -134,7 +143,7 @@ export class ConversationStore {
   }
 }
 
-export function serializeConversation(conv: Conversation): string {
+export function serializeConversation(conv: Conversation, imagesHref = '../images'): string {
   const lines: string[] = ['---'];
   for (const key of META_KEYS) lines.push(`${key}: ${JSON.stringify(conv[key])}`);
   lines.push('---', '', `# ${conv.title.replace(/\n/g, ' ')}`, '');
@@ -142,7 +151,12 @@ export function serializeConversation(conv: Conversation): string {
   for (const m of conv.messages) {
     const { content, thinking, ...meta } = m;
     lines.push(`<!-- message ${JSON.stringify(meta)} -->`);
-    lines.push(m.role === 'user' ? '### 🧑 You' : `### ✨ Assistant${m.model ? ` · ${m.model}` : ''}`, '');
+    const heading = m.role === 'user' ? '### 🧑 You' : m.mode === 'image' ? '### 🎨 Image' : '### ✨ Assistant';
+    lines.push(`${heading}${m.role === 'assistant' && m.model ? ` · ${m.model}` : ''}`, '');
+    if (m.image) {
+      const alt = m.image.prompt.replace(/[[\]\n]/g, ' ').slice(0, 120);
+      lines.push('<!-- image -->', `![${alt}](${imagesHref}/${m.image.id}.png)`, '<!-- /image -->', '');
+    }
     if (m.attachments?.length) {
       lines.push('<!-- attachments -->', ...m.attachments.map(attachmentLink), '<!-- /attachments -->', '');
     }
@@ -182,6 +196,9 @@ export function parseConversation(text: string, fallbackId: string): Conversatio
     const aStart = body.indexOf('<!-- attachments -->');
     const aEnd = body.indexOf('<!-- /attachments -->');
     if (aStart !== -1 && aEnd > aStart) body.splice(aStart, aEnd - aStart + 1);
+    const iStart = body.indexOf('<!-- image -->');
+    const iEnd = body.indexOf('<!-- /image -->');
+    if (iStart !== -1 && iEnd > iStart) body.splice(iStart, iEnd - iStart + 1);
     let thinking: string | undefined;
     const tStart = body.indexOf('<!-- thinking -->');
     const tEnd = body.indexOf('<!-- /thinking -->');

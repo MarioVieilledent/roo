@@ -2,7 +2,9 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { AttachmentStore, sanitizeAttachment } from './attachments.js';
+import { Diffusion } from './diffusion.js';
 import { GenerationManager, send } from './generation.js';
+import { ImageStore } from './images.js';
 import { getStatus, modelCapabilities, OLLAMA_HOST } from './ollama.js';
 import { ConversationStore, titleFrom } from './store.js';
 import type { Attachment, Conversation, ConversationSummary, Message } from './types.js';
@@ -12,13 +14,16 @@ const PORT = Number(process.env.PORT || 6500);
 // Set HOST=127.0.0.1 to limit it to this computer.
 const HOST = process.env.HOST || '0.0.0.0';
 const DATA_DIR = path.resolve(process.env.CONVERSATIONS_DIR || path.join(import.meta.dirname, '../../data/conversations'));
+const IMAGES_DIR = path.resolve(process.env.IMAGES_DIR || path.join(import.meta.dirname, '../../data/images'));
 const CLIENT_DIST = path.resolve(import.meta.dirname, '../../client/dist');
 
 const MAX_ATTACHMENTS = 10;
 
-const store = new ConversationStore(DATA_DIR);
+const store = new ConversationStore(DATA_DIR, path.relative(DATA_DIR, IMAGES_DIR).split(path.sep).join('/'));
 const attachments = new AttachmentStore(path.join(DATA_DIR, 'attachments'));
-const generations = new GenerationManager(store, attachments);
+const images = new ImageStore(IMAGES_DIR);
+const diffusion = new Diffusion(images);
+const generations = new GenerationManager(store, attachments, diffusion);
 const app = express();
 app.use(express.json({ limit: '5mb' }));
 
@@ -32,21 +37,36 @@ const summary = (c: Conversation): ConversationSummary => ({
   updatedAt: c.updatedAt,
   generating: generations.isGenerating(c.id),
   messageCount: c.messages.length,
+  imageCount: c.messages.filter((m) => m.image).length,
 });
 
 const withState = (c: Conversation) => ({ ...c, generating: generations.isGenerating(c.id) });
 
-const userMessage = (content: string, files: Attachment[], createdAt: string): Message => ({
+const userMessage = (req: Awaited<ReturnType<typeof parseSend>>, createdAt: string): Message => ({
   role: 'user',
-  content,
+  content: req.content,
   createdAt,
-  ...(files.length ? { attachments: files } : {}),
+  ...(req.image ? { mode: 'image' as const } : {}),
+  ...(req.attachments.length ? { attachments: req.attachments } : {}),
 });
+
+/** Starts the reply to the message just added: a chat answer or an image. */
+function startReply(conv: Conversation, req: Awaited<ReturnType<typeof parseSend>>) {
+  if (req.image) generations.startImage(conv, req.image);
+  else generations.start(conv, req.model, req.think);
+}
 
 async function parseSend(body: unknown) {
   const b = (body ?? {}) as Record<string, unknown>;
   const content = typeof b.content === 'string' ? b.content : '';
   const model = typeof b.model === 'string' ? b.model.trim() : '';
+  if (b.mode === 'image') {
+    if (b.attachments !== undefined && Array.isArray(b.attachments) && b.attachments.length) {
+      throw httpError(400, 'Image prompts are text only. Remove the attachments or switch to Chat.');
+    }
+    const image = await diffusion.parse(b.image, content);
+    return { content: image.prompt, model, think: false, attachments: [] as Attachment[], image };
+  }
   const files = await parseAttachments(b.attachments);
   if (!content.trim() && !files.length) throw httpError(400, 'Message content is required');
   if (!model) throw httpError(400, 'A model is required');
@@ -58,7 +78,7 @@ async function parseSend(body: unknown) {
       if (files.some((a) => a.kind === 'audio') && !caps.includes('audio')) throw httpError(400, `${model} can't listen to audio. Choose a model with audio support.`);
     }
   }
-  return { content, model, think: b.think === true, attachments: files };
+  return { content, model, think: b.think === true, attachments: files, image: undefined };
 }
 
 async function parseAttachments(raw: unknown): Promise<Attachment[]> {
@@ -100,19 +120,19 @@ app.get('/api/conversations', async (_req, res) => {
 });
 
 app.post('/api/conversations', async (req, res) => {
-  const { content, model, think, attachments: files } = await parseSend(req.body);
+  const parsed = await parseSend(req.body);
   const now = new Date().toISOString();
-  const title = titleFrom(content, files);
+  const title = titleFrom(parsed.content, parsed.attachments);
   const conv: Conversation = {
     id: store.newId(title),
     title,
-    model,
+    model: parsed.model,
     createdAt: now,
     updatedAt: now,
-    messages: [userMessage(content, files, now)],
+    messages: [userMessage(parsed, now)],
   };
   await store.save(conv);
-  generations.start(conv, model, think);
+  startReply(conv, parsed);
   res.status(201).json(withState(conv));
 });
 
@@ -140,13 +160,14 @@ app.delete('/api/conversations/:id', async (req: Request<Params>, res) => {
 app.post('/api/conversations/:id/messages', async (req: Request<Params>, res) => {
   const conv = await load(req);
   if (generations.isGenerating(conv.id)) throw httpError(409, 'A response is already being generated');
-  const { content, model, think, attachments: files } = await parseSend(req.body);
-  const message = userMessage(content, files, new Date().toISOString());
+  const parsed = await parseSend(req.body);
+  const message = userMessage(parsed, new Date().toISOString());
   conv.messages.push(message);
-  conv.model = model;
+  // The conversation's model is its chat model: image prompts don't change it.
+  if (!parsed.image) conv.model = parsed.model;
   conv.updatedAt = message.createdAt;
   await store.save(conv);
-  generations.start(conv, model, think);
+  startReply(conv, parsed);
   res.status(201).json(withState(conv));
 });
 
@@ -190,6 +211,40 @@ app.get('/api/attachments/:id', async (req: Request<Params>, res) => {
   });
 });
 
+/* ───────────── Images (stable-diffusion.cpp) ───────────── */
+
+app.get('/api/images/status', async (_req, res) => {
+  res.json(await diffusion.status());
+});
+
+app.get('/api/images', async (_req, res) => {
+  res.json(await images.list());
+});
+
+async function loadImage(req: Request<Params>) {
+  const image = await images.get(req.params.id);
+  if (!image) throw httpError(404, 'Image not found');
+  return image;
+}
+
+app.get('/api/images/:id', async (req: Request<Params>, res) => {
+  res.json(await loadImage(req));
+});
+
+app.get('/api/images/:id/file', async (req: Request<Params>, res) => {
+  if (!images.isValidId(req.params.id)) throw httpError(400, 'Invalid image id');
+  // An image never changes once written.
+  res.sendFile(images.file(req.params.id), { maxAge: '1y', immutable: true }, (err) => {
+    if (err && !res.headersSent) res.status(404).json({ error: 'Image not found' });
+  });
+});
+
+app.delete('/api/images/:id', async (req: Request<Params>, res) => {
+  await loadImage(req);
+  await images.delete(req.params.id);
+  res.status(204).end();
+});
+
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
@@ -208,9 +263,12 @@ app.use((err: Error & { status?: number }, _req: Request, res: Response, _next: 
 
 await store.init();
 await attachments.init();
+await images.init();
 void collectAttachments().catch((e) => console.error('Attachment cleanup failed:', e));
 app.listen(PORT, HOST, () => {
   console.log(`✨ API listening on http://${HOST}:${PORT}`);
   console.log(`   Ollama host:    ${OLLAMA_HOST}`);
   console.log(`   Conversations:  ${DATA_DIR}`);
+  console.log(`   Images:         ${IMAGES_DIR}`);
+  console.log(`   sd-cli:         ${diffusion.cli}`);
 });

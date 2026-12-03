@@ -1,41 +1,46 @@
 import { useState } from 'react';
-import type { ConversationSummary, OllamaStatus } from '../types';
-import { CloseIcon, PencilIcon, PlusIcon, Spark, TrashIcon } from './Icons';
+import { api } from '../api';
+import { groupByDate } from '../lib/dates';
+import type { ConversationSummary, DiffusionStatus, GeneratedImage, OllamaStatus } from '../types';
+import { CloseIcon, LibraryIcon, PaletteIcon, PencilIcon, PlusIcon, Spark, TrashIcon } from './Icons';
 
 interface Props {
   conversations: ConversationSummary[];
   currentId: string | null;
+  libraryActive: boolean;
   open: boolean;
   status: OllamaStatus | null;
+  diffusion: DiffusionStatus | null;
+  images: GeneratedImage[];
   onClose: () => void;
   onSelect: (id: string | null) => void;
+  onLibrary: () => void;
+  onOpenImage: (index: number) => void;
   onDelete: (id: string) => void;
   onRename: (id: string, title: string) => void;
 }
 
-function groupOf(iso: string) {
-  const d = new Date(iso);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const diff = (today.getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86400e3;
-  if (diff <= 0) return 'Today';
-  if (diff <= 1) return 'Yesterday';
-  if (diff <= 7) return 'Previous 7 days';
-  if (diff <= 30) return 'Previous 30 days';
-  return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-}
+const RECENT = 6;
 
-export function Sidebar({ conversations, currentId, open, status, onClose, onSelect, onDelete, onRename }: Props) {
+export function Sidebar({
+  conversations,
+  currentId,
+  libraryActive,
+  open,
+  status,
+  diffusion,
+  images,
+  onClose,
+  onSelect,
+  onLibrary,
+  onOpenImage,
+  onDelete,
+  onRename,
+}: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
 
-  const groups: { label: string; items: ConversationSummary[] }[] = [];
-  for (const c of conversations) {
-    const label = groupOf(c.updatedAt);
-    const g = groups[groups.length - 1];
-    if (g?.label === label) g.items.push(c);
-    else groups.push({ label, items: [c] });
-  }
+  const groups = groupByDate(conversations, (c) => c.updatedAt);
 
   const commit = (id: string) => {
     const t = draft.trim();
@@ -60,7 +65,24 @@ export function Sidebar({ conversations, currentId, open, status, onClose, onSel
           <PlusIcon size={18} />
           <span>New chat</span>
         </button>
+        <button type="button" className={`side-link${libraryActive ? ' active' : ''}`} onClick={onLibrary}>
+          <LibraryIcon size={18} />
+          <span>Library</span>
+          {images.length > 0 && <span className="side-count">{images.length}</span>}
+        </button>
         <nav className="conv-list">
+          {images.length > 0 && (
+            <div className="recent-images">
+              <div className="conv-group-label">Recent images</div>
+              <div className="recent-grid">
+                {images.slice(0, RECENT).map((image, i) => (
+                  <button type="button" key={image.id} className="recent-thumb" onClick={() => onOpenImage(i)} title={image.prompt}>
+                    <img src={api.imageUrl(image.id)} alt={image.prompt} loading="lazy" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {conversations.length === 0 && <p className="empty">Your conversations will appear here.</p>}
           {groups.map((g) => (
             <div key={g.label} className="conv-group">
@@ -82,6 +104,11 @@ export function Sidebar({ conversations, currentId, open, status, onClose, onSel
                   ) : (
                     <button type="button" className="conv-link" onClick={() => onSelect(c.id)} title={c.title}>
                       {c.generating && <span className="conv-live" title="Generating…" />}
+                      {!c.generating && c.imageCount > 0 && (
+                        <span className="conv-kind" title={`${c.imageCount} image${c.imageCount === 1 ? '' : 's'}`}>
+                          <PaletteIcon size={14} />
+                        </span>
+                      )}
                       <span className="conv-title">{c.title}</span>
                     </button>
                   )}
@@ -118,11 +145,19 @@ export function Sidebar({ conversations, currentId, open, status, onClose, onSel
           ))}
         </nav>
         <div className="sidebar-foot">
-          <span className={`dot ${status === null ? 'pending' : status.running ? 'ok' : 'down'}`} />
-          <span>
-            {status === null ? 'Checking Ollama…' : status.running ? `Ollama ${status.version ?? ''}` : 'Ollama offline'}
-          </span>
-          <span className="host">{status?.host.replace(/^https?:\/\//, '')}</span>
+          <div className="foot-row">
+            <span className={`dot ${status === null ? 'pending' : status.running ? 'ok' : 'down'}`} />
+            <span>
+              {status === null ? 'Checking Ollama…' : status.running ? `Ollama ${status.version ?? ''}` : 'Ollama offline'}
+            </span>
+            <span className="host">{status?.host.replace(/^https?:\/\//, '')}</span>
+          </div>
+          <div className="foot-row" title={diffusion?.error ?? diffusion?.cli}>
+            <span className={`dot ${diffusion === null ? 'pending' : diffusion.available && !diffusion.error ? 'ok' : 'down'}`} />
+            <span>
+              {diffusion === null ? 'Checking sd-cli…' : diffusion.available ? 'stable-diffusion.cpp' : 'sd-cli not found'}
+            </span>
+          </div>
         </div>
       </aside>
     </>

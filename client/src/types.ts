@@ -23,10 +23,67 @@ export interface Attachment {
   waveform?: number[];
 }
 
+export type Mode = 'chat' | 'image';
+
+/** What is sent to sd-cli. A null seed means random. Model paths are relative to the models directory. */
+export interface ImageParams {
+  width: number;
+  height: number;
+  steps: number;
+  cfg: number;
+  seed: number | null;
+  diffusionModel: string;
+  llm?: string;
+  vae?: string;
+}
+
+export interface GeneratedImage extends Omit<ImageParams, 'seed'> {
+  id: string;
+  prompt: string;
+  seed: number;
+  createdAt: string;
+  durationMs: number;
+  size: number;
+  conversationId?: string;
+}
+
+export type ImagePhase = 'queued' | 'loading' | 'sampling' | 'decoding';
+
+export interface ImageProgress {
+  phase: ImagePhase;
+  ahead?: number;
+  step?: number;
+  steps: number;
+  width: number;
+  height: number;
+  secondsPerStep?: number;
+}
+
+export type ModelFileKind = 'diffusion' | 'llm' | 'vae';
+
+export interface ModelFile {
+  path: string;
+  name: string;
+  kind: ModelFileKind;
+  size: number;
+}
+
+export interface DiffusionStatus {
+  available: boolean;
+  cli: string;
+  modelsDir: string;
+  error?: string;
+  models: ModelFile[];
+  defaults: { diffusionModel?: string; llm?: string; vae?: string };
+  queue: { active: boolean; waiting: number };
+}
+
 export interface Message {
   role: Role;
   content: string;
   createdAt: string;
+  mode?: 'image';
+  image?: GeneratedImage;
   attachments?: Attachment[];
   thinking?: string;
   thinkingMs?: number;
@@ -45,6 +102,7 @@ export interface ConversationSummary {
   updatedAt: string;
   generating: boolean;
   messageCount: number;
+  imageCount: number;
 }
 
 export interface Conversation extends Omit<ConversationSummary, 'messageCount'> {
@@ -83,6 +141,8 @@ export interface OllamaStatus {
 
 /** The in-flight assistant reply, as streamed from the server. */
 export interface LiveReply {
+  kind?: 'text' | 'image';
+  image?: ImageProgress;
   model: string;
   think: boolean;
   startedAt: string;

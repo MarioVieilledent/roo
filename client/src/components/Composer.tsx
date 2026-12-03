@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ChangeEvent, type Ref } from 'react';
 import { api } from '../api';
 import { canRecord, MAX_RECORDING_MS, useRecorder } from '../hooks/useRecorder';
+import type { ImageSettings } from '../lib/images';
 import { formatDuration, mediaKind, prepareAudio, prepareImage } from '../lib/media';
-import type { Attachment, AttachmentKind } from '../types';
+import type { Attachment, AttachmentKind, DiffusionStatus, Mode } from '../types';
 import { AudioPlayer, LiveWaveform } from './Attachments';
-import { BrainIcon, CameraIcon, CheckIcon, CloseIcon, ImageIcon, MicIcon, PaperclipIcon, PlusIcon, SendIcon, StopIcon, TrashIcon } from './Icons';
+import { BrainIcon, CameraIcon, ChatIcon, CheckIcon, CloseIcon, ImageIcon, MicIcon, PaletteIcon, PaperclipIcon, PlusIcon, SendIcon, StopIcon, TrashIcon } from './Icons';
+import { ImageOptions } from './ImageOptions';
 
 export interface ComposerHandle {
   addFiles: (files: File[]) => void;
+  /** Replaces the text and focuses the box (prompt ideas, "Reuse settings"). */
+  setText: (text: string) => void;
 }
 
 /** What the selected model accepts; null when its capabilities are unknown. */
@@ -30,6 +34,11 @@ interface Props {
   media: MediaSupport;
   disabledReason: string | null;
   autoFocusKey: string;
+  mode: Mode;
+  onModeChange: (mode: Mode) => void;
+  imageSettings: ImageSettings;
+  onImageSettingsChange: (next: ImageSettings) => void;
+  diffusion: DiffusionStatus | null;
 }
 
 interface Pending {
@@ -48,7 +57,41 @@ const MAX_ATTACHMENTS = 10;
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
 let nextKey = 0;
 
-export function Composer({ ref, onSend, onStop, onError, generating, think, onThinkChange, thinkSupported, media, disabledReason, autoFocusKey }: Props) {
+function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {
+  return (
+    <div className={`mode-switch ${mode}`} role="radiogroup" aria-label="Mode">
+      <span className="mode-thumb" aria-hidden />
+      <button type="button" role="radio" aria-checked={mode === 'chat'} onClick={() => onChange('chat')} title="Chat with an Ollama model">
+        <ChatIcon size={16} />
+        <span>Chat</span>
+      </button>
+      <button type="button" role="radio" aria-checked={mode === 'image'} onClick={() => onChange('image')} title="Create an image with stable-diffusion.cpp">
+        <PaletteIcon size={16} />
+        <span>Image</span>
+      </button>
+    </div>
+  );
+}
+
+export function Composer({
+  ref,
+  onSend,
+  onStop,
+  onError,
+  generating,
+  think,
+  onThinkChange,
+  thinkSupported,
+  media,
+  disabledReason,
+  autoFocusKey,
+  mode,
+  onModeChange,
+  imageSettings,
+  onImageSettingsChange,
+  diffusion,
+}: Props) {
+  const imageMode = mode === 'image';
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -66,6 +109,8 @@ export function Composer({ ref, onSend, onStop, onError, generating, think, onTh
   mediaRef.current = media;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
 
   // Grow with the content up to a max height, then scroll.
   useLayoutEffect(() => {
@@ -92,6 +137,10 @@ export function Composer({ ref, onSend, onStop, onError, generating, think, onTh
   const addFiles = useCallback(
     (files: (File | Blob)[]) => {
       const { vision, audio, model } = mediaRef.current;
+      if (modeRef.current === 'image') {
+        onErrorRef.current('Image prompts are text only. Switch to Chat to attach images or audio.');
+        return;
+      }
       let room = MAX_ATTACHMENTS - pendingRef.current.length;
       for (const file of files) {
         const kind = mediaKind(file);
@@ -137,7 +186,22 @@ export function Composer({ ref, onSend, onStop, onError, generating, think, onTh
     [remove],
   );
 
-  useImperativeHandle(ref, () => ({ addFiles }), [addFiles]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      addFiles,
+      setText: (value: string) => {
+        setText(value);
+        requestAnimationFrame(() => {
+          const ta = textRef.current;
+          if (!ta) return;
+          ta.focus();
+          ta.setSelectionRange(value.length, value.length);
+        });
+      },
+    }),
+    [addFiles],
+  );
 
   const recorder = useRecorder((blob) => addFiles([blob]));
   const recording = recorder.state !== 'idle';
@@ -158,10 +222,14 @@ export function Composer({ ref, onSend, onStop, onError, generating, think, onTh
   };
 
   const busy = pending.some((p) => p.status !== 'ready');
-  const hasContent = !!text.trim() || pending.length > 0;
+  const hasContent = imageMode ? !!text.trim() && pending.length === 0 : !!text.trim() || pending.length > 0;
   const canSend = hasContent && !busy && !generating && !sending && !disabledReason;
 
   const submit = async () => {
+    if (imageMode && pending.length) {
+      onError('Image prompts are text only. Remove the attachments or switch to Chat.');
+      return;
+    }
     if (!canSend) return;
     const value = text;
     const items = pending;
@@ -235,7 +303,7 @@ export function Composer({ ref, onSend, onStop, onError, generating, think, onTh
 
   return (
     <form
-      className={`composer${generating ? ' busy' : ''}${recording ? ' recording' : ''}`}
+      className={`composer${generating ? ' busy' : ''}${recording ? ' recording' : ''}${imageMode ? ' image-mode' : ''}`}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -280,7 +348,10 @@ export function Composer({ ref, onSend, onStop, onError, generating, think, onTh
           ref={textRef}
           value={text}
           rows={1}
-          placeholder={disabledReason ?? (pending.length ? 'Add a message (optional)' : 'Ask anything…')}
+          placeholder={
+            disabledReason ??
+            (imageMode ? 'Describe the image you want to create…' : pending.length ? 'Add a message (optional)' : 'Ask anything…')
+          }
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !isTouch()) {
@@ -288,7 +359,7 @@ export function Composer({ ref, onSend, onStop, onError, generating, think, onTh
               void submit();
             }
           }}
-          aria-label="Message"
+          aria-label={imageMode ? 'Image prompt' : 'Message'}
         />
       )}
 
@@ -298,8 +369,14 @@ export function Composer({ ref, onSend, onStop, onError, generating, think, onTh
             <TrashIcon size={16} />
             <span>Discard</span>
           </button>
+        ) : imageMode ? (
+          <>
+            <ModeSwitch mode={mode} onChange={onModeChange} />
+            <ImageOptions settings={imageSettings} onChange={onImageSettingsChange} status={diffusion} />
+          </>
         ) : (
           <>
+            <ModeSwitch mode={mode} onChange={onModeChange} />
             <div className="attach" ref={menuRef}>
               <button
                 type="button"
@@ -342,8 +419,10 @@ export function Composer({ ref, onSend, onStop, onError, generating, think, onTh
           </>
         )}
         <div className="spacer" />
-        <span className="hint">{touch || recording ? '' : 'Shift + Enter for a new line · paste or drop images and audio'}</span>
-        {recording ? (
+        <span className="hint">
+          {touch || recording ? '' : imageMode ? 'Enter to create · Shift + Enter for a new line' : 'Shift + Enter for a new line · drop images or audio'}
+        </span>
+        {imageMode ? null : recording ? (
           <button type="button" className="icon-btn rec-done" onClick={recorder.finish} disabled={recorder.state !== 'recording'} aria-label="Finish recording" title="Finish recording">
             <CheckIcon size={20} />
           </button>
@@ -383,8 +462,8 @@ export function Composer({ ref, onSend, onStop, onError, generating, think, onTh
             className={`send${busy && sendWhenReady ? ' waiting' : ''}`}
             disabled={!(canSend || (busy && hasContent && !disabledReason && !sending))}
             onClick={busy ? () => setSendWhenReady(true) : undefined}
-            aria-label="Send"
-            title={busy ? 'Send when the upload finishes' : 'Send'}
+            aria-label={imageMode ? 'Create image' : 'Send'}
+            title={busy ? 'Send when the upload finishes' : imageMode ? 'Create image' : 'Send'}
           >
             <SendIcon size={18} />
           </button>

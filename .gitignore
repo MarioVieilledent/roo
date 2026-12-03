@@ -5,4 +5,6 @@ data/conversations/*
 data/productions/*
 data/conversations/attachments/*
 !data/conversations/attachments/.gitkeep
+data/images/*
+!data/images/.gitkeep
 .DS_Store

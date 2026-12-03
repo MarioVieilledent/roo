@@ -139,6 +139,74 @@ export const PauseIcon = (p: P) => (
     <rect x="14" y="4" width="4" height="16" rx="1.2" fill="currentColor" stroke="none" />
   </svg>
 );
+export const ChatIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z" />
+  </svg>
+);
+export const PaletteIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3Z" />
+    <circle cx="7.5" cy="11" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="10" cy="7" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="7" r="1.2" fill="currentColor" stroke="none" />
+  </svg>
+);
+export const SlidersIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+    <circle cx="16" cy="7" r="2" />
+    <circle cx="10" cy="17" r="2" />
+  </svg>
+);
+export const DownloadIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+  </svg>
+);
+export const ExpandIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+  </svg>
+);
+export const DiceIcon = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="3" y="3" width="18" height="18" rx="4" />
+    <circle cx="8.5" cy="8.5" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="15.5" cy="15.5" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+  </svg>
+);
+export const LibraryIcon = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="3" y="3" width="7.5" height="7.5" rx="2" />
+    <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" />
+    <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" />
+    <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" />
+  </svg>
+);
+export const ChevronLeftIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="m15 18-6-6 6-6" />
+  </svg>
+);
+export const ChevronRightIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="m9 18 6-6-6-6" />
+  </svg>
+);
+export const SearchIcon = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.5-3.5" />
+  </svg>
+);
+export const WandIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="m15 4-11 11 5 5 11-11-5-5ZM12.5 6.5l5 5" />
+    <path d="M19 2v3M17.5 3.5h3M5 3v2M4 4h2" />
+  </svg>
+);
 
 /** The four-pointed "spark" logo, filled with the brand gradient. */
 export function Spark({ size = 24, spinning = false }: { size?: number; spinning?: boolean }) {

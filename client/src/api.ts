@@ -1,4 +1,4 @@
-import type { Attachment, Conversation, ConversationSummary, OllamaStatus } from './types';
+import type { Attachment, Conversation, ConversationSummary, DiffusionStatus, GeneratedImage, ImageParams, OllamaStatus } from './types';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -17,6 +17,8 @@ export interface SendBody {
   model: string;
   think: boolean;
   attachments?: Attachment[];
+  mode?: 'image';
+  image?: ImageParams;
 }
 
 export const api = {
@@ -38,4 +40,8 @@ export const api = {
       headers: { 'content-type': blob.type || 'application/octet-stream' },
     }),
   attachmentUrl: (id: string) => `/api/attachments/${encodeURIComponent(id)}`,
+  imageStatus: () => request<DiffusionStatus>('/api/images/status'),
+  images: () => request<GeneratedImage[]>('/api/images'),
+  removeImage: (id: string) => request<void>(`/api/images/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  imageUrl: (id: string) => `/api/images/${encodeURIComponent(id)}/file`,
 };

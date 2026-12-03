@@ -23,10 +23,75 @@ export interface Attachment {
   waveform?: number[];
 }
 
+/** What the user asked sd-cli for. A null seed means "pick one at random". */
+export interface ImageParams {
+  width: number;
+  height: number;
+  steps: number;
+  cfg: number;
+  seed: number | null;
+  /** Model paths, relative to the models directory. */
+  diffusionModel: string;
+  llm?: string;
+  vae?: string;
+}
+
+/** A generated image, stored as `<images>/<id>.png` plus `<id>.json` holding this. */
+export interface GeneratedImage extends Omit<ImageParams, 'seed'> {
+  id: string;
+  prompt: string;
+  /** The seed actually used, so the image can be reproduced. */
+  seed: number;
+  createdAt: string;
+  durationMs: number;
+  size: number;
+  conversationId?: string;
+}
+
+export type ImagePhase = 'queued' | 'loading' | 'sampling' | 'decoding';
+
+/** Live state of an image being generated. */
+export interface ImageProgress {
+  phase: ImagePhase;
+  /** Jobs ahead of this one while queued. */
+  ahead?: number;
+  step?: number;
+  steps: number;
+  width: number;
+  height: number;
+  /** Seconds per sampling step, as reported by sd-cli. */
+  secondsPerStep?: number;
+}
+
+export type ModelFileKind = 'diffusion' | 'llm' | 'vae';
+
+export interface ModelFile {
+  /** Relative to the models directory, with forward slashes. */
+  path: string;
+  name: string;
+  kind: ModelFileKind;
+  size: number;
+}
+
+export interface DiffusionStatus {
+  available: boolean;
+  cli: string;
+  modelsDir: string;
+  error?: string;
+  models: ModelFile[];
+  defaults: { diffusionModel?: string; llm?: string; vae?: string };
+  queue: { active: boolean; waiting: number };
+}
+
+export type MessageMode = 'image';
+
 export interface Message {
   role: Role;
   content: string;
   createdAt: string;
+  /** 'image' for an image prompt and its result; absent for chat. */
+  mode?: MessageMode;
+  image?: GeneratedImage;
   attachments?: Attachment[];
   thinking?: string;
   /** Time spent in the thinking phase, in milliseconds. */
@@ -53,6 +118,7 @@ export interface Conversation extends ConversationMeta {
 export interface ConversationSummary extends ConversationMeta {
   generating: boolean;
   messageCount: number;
+  imageCount: number;
 }
 
 export interface ModelInfo {
