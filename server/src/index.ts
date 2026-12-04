@@ -1,6 +1,8 @@
+import './env.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { authEnabled, login, logout, requireAuth, session } from './auth.js';
 import { AttachmentStore, sanitizeAttachment } from './attachments.js';
 import { Diffusion } from './diffusion.js';
 import { GenerationManager, send } from './generation.js';
@@ -26,6 +28,11 @@ const diffusion = new Diffusion(images);
 const generations = new GenerationManager(store, attachments, diffusion);
 const app = express();
 app.use(express.json({ limit: '5mb' }));
+
+app.get('/api/auth/session', session);
+app.post('/api/auth/login', login);
+app.post('/api/auth/logout', logout);
+app.use('/api', requireAuth);
 
 type Params = { id: string };
 
@@ -271,4 +278,5 @@ app.listen(PORT, HOST, () => {
   console.log(`   Conversations:  ${DATA_DIR}`);
   console.log(`   Images:         ${IMAGES_DIR}`);
   console.log(`   sd-cli:         ${diffusion.cli}`);
+  console.log(authEnabled ? '   Password:       required' : '   ⚠️  No ROO_PASSWORD set: anyone who can reach this server can use it.');
 });

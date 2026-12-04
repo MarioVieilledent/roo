@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { groupByDate } from '../lib/dates';
 import type { ConversationSummary, DiffusionStatus, GeneratedImage, OllamaStatus } from '../types';
-import { CloseIcon, LibraryIcon, PaletteIcon, PencilIcon, PlusIcon, Spark, TrashIcon } from './Icons';
+import { CloseIcon, LibraryIcon, LogOutIcon, PaletteIcon, PencilIcon, PlusIcon, Spark, TrashIcon } from './Icons';
 
 interface Props {
   conversations: ConversationSummary[];
@@ -18,6 +18,7 @@ interface Props {
   onOpenImage: (index: number) => void;
   onDelete: (id: string) => void;
   onRename: (id: string, title: string) => void;
+  onSignOut?: () => void;
 }
 
 const RECENT = 6;
@@ -36,6 +37,7 @@ export function Sidebar({
   onOpenImage,
   onDelete,
   onRename,
+  onSignOut,
 }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -158,6 +160,12 @@ export function Sidebar({
               {diffusion === null ? 'Checking sd-cli…' : diffusion.available ? 'stable-diffusion.cpp' : 'sd-cli not found'}
             </span>
           </div>
+          {onSignOut && (
+            <button type="button" className="foot-row sign-out" onClick={onSignOut}>
+              <LogOutIcon size={16} />
+              <span>Sign out</span>
+            </button>
+          )}
         </div>
       </aside>
     </>

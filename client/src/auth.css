@@ -1,0 +1,124 @@
+/* ───────────────────────── Sign in ───────────────────────── */
+.auth-screen {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(60% 50% at 50% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    var(--bg);
+}
+.auth-card {
+  width: min(100%, 400px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  animation: rise 0.6s ease both;
+}
+.auth-badge {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  color: var(--accent);
+  background: var(--accent-bg);
+  margin-bottom: 20px;
+}
+.auth-title {
+  margin: 0;
+  font-size: clamp(32px, 6vw, 40px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.auth-sub {
+  margin: 8px 0 28px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.auth-field {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 20px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.auth-field:focus-within {
+  border-color: var(--border-strong);
+  box-shadow: 0 0 0 4px var(--accent-bg);
+}
+.auth-field.invalid {
+  border-color: color-mix(in srgb, var(--danger) 60%, transparent);
+  animation: shake 0.35s ease;
+}
+.auth-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  padding: 8px 0;
+}
+.auth-field input:focus-visible {
+  outline: none;
+}
+.auth-submit {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--bg);
+  background: var(--text);
+  transition: opacity 0.15s, transform 0.15s;
+}
+.auth-submit:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.auth-submit:not(:disabled):hover {
+  transform: scale(1.05);
+}
+.auth-error {
+  min-height: 20px;
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--danger);
+  white-space: pre;
+}
+.auth-retry {
+  margin-top: 16px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+@keyframes shake {
+  25% { transform: translateX(-6px); }
+  50% { transform: translateX(5px); }
+  75% { transform: translateX(-3px); }
+}
+
+.sign-out {
+  margin-top: 2px;
+  padding: 6px 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  background: none;
+  text-align: left;
+  transition: color 0.15s;
+}
+.sign-out:hover {
+  color: var(--text);
+}

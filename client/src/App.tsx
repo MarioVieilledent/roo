@@ -39,7 +39,7 @@ function usePersisted<T>(key: string, initial: T) {
 const isMobile = () => window.matchMedia('(max-width: 860px)').matches;
 const hasFiles = (e: DragEvent) => [...e.dataTransfer.types].includes('Files');
 
-export default function App() {
+export default function App({ onSignOut }: { onSignOut?: () => void }) {
   const [route, go] = useRoute();
   const library = route.page === 'library';
   const id = route.page === 'chat' ? route.id : null;
@@ -315,6 +315,7 @@ export default function App() {
         }}
         onDelete={handleDelete}
         onRename={handleRename}
+        onSignOut={onSignOut}
       />
       <main
         className="main"

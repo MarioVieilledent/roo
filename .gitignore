@@ -8,3 +8,7 @@ data/conversations/attachments/*
 data/images/*
 !data/images/.gitkeep
 .DS_Store
+
+.env
+.env.*
+!.env.example

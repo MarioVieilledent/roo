@@ -173,8 +173,8 @@ export function downloadName(image: GeneratedImage) {
 }
 
 export const EXAMPLE_PROMPTS = [
-  "A young Japanese woman with flowing dark hair standing beneath a giant ancient sakura tree, Ghibli-inspired anime, magical atmosphere, soft natural colors",
-  "An ornate oriental hammam, white marble columns, intricate mosaic tiles, steaming pools, warm ambient light, architectural photography",
-  "A glowing magical mushroom with translucent gills, bioluminescent details, vibrant psychedelic colors, high-end 3D render",
-  "A 23-years-old blonde pianist performing on a grand piano in a symphony orchestra, concert hall, 58mm film photography, cinematic lighting",
+  "Dark haired Japanese princess tanding beneath an ancient sakura tree, Ghibli-inspired anime, magical atmosphere, soft natural colors",
+  "An oriental hammam, white marble benches, intricate mosaic colored tiles, steaming pools, warm ambient light, architectural photography",
+  "3 glowing magical mushroom with purple gills, thin wavy creamy stem, bioluminescent details, vibrant psychedelic colors, 3D render",
+  "A 23-years-old ginger girl performing on a grand piano in a symphony orchestra, concert hall, 58mm film photography, cinematic lighting",
 ];

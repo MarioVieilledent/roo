@@ -1,10 +1,19 @@
 import type { Attachment, Conversation, ConversationSummary, DiffusionStatus, GeneratedImage, ImageParams, OllamaStatus } from './types';
 
+/** Fired whenever the server says the session is missing or expired. */
+export const UNAUTHORIZED = 'roo:unauthorized';
+
+export interface AuthState {
+  authenticated: boolean;
+  required: boolean;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
     headers: init?.body ? { 'content-type': 'application/json', ...init.headers } : init?.headers,
   });
+  if (res.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED));
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new Error(body?.error ?? `${res.status} ${res.statusText}`);
@@ -22,6 +31,9 @@ export interface SendBody {
 }
 
 export const api = {
+  session: () => request<AuthState>('/api/auth/session'),
+  login: (password: string) => request<AuthState>('/api/auth/login', { method: 'POST', body: JSON.stringify({ password }) }),
+  logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
   status: () => request<OllamaStatus>('/api/status'),
   conversations: () => request<ConversationSummary[]>('/api/conversations'),
   conversation: (id: string) => request<Conversation>(`/api/conversations/${encodeURIComponent(id)}`),

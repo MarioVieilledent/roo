@@ -54,8 +54,12 @@ While streaming, only the block being written re-renders, and unfinished constru
 
 ## Configuration
 
+Set variables in the shell or in a `.env` file at the repo root (git-ignored; start from `.env.example`). Shell values win.
+
 | Variable            | Default                  | Purpose                          |
 | ------------------- | ------------------------ | -------------------------------- |
+| `ROO_PASSWORD`      | (none)                   | Password to use the app and API (empty = no protection) |
+| `ROO_SESSION_DAYS`  | `30`                     | How long a sign-in lasts |
 | `OLLAMA_HOST`       | `http://127.0.0.1:11434` | Ollama server                    |
 | `PORT`              | `6500`                   | API port                         |
 | `HOST`              | `0.0.0.0`                | API bind address (all interfaces) |
@@ -69,6 +73,10 @@ While streaming, only the block being written re-renders, and unfinished constru
 | `SD_OFFLOAD_TO_CPU` | `1`                      | `--offload-to-cpu` (`0` to omit) |
 | `SD_FLASH_ATTN`     | `off,diffusion=on`       | `--flash-attn` (empty to omit) |
 | `SD_EXTRA_ARGS`     | (none)                   | Extra arguments for every `sd-cli` run |
+
+### Password protection
+
+With `ROO_PASSWORD` set, every `/api` route (chats, streams, attachments, images) answers `401` until you sign in. Signing in exchanges the password for a signed session token in an `HttpOnly`, `SameSite=Strict` cookie: the password is never stored in the browser, and scripts can't read the token. Changing the password signs everyone out. After 5 wrong attempts from one address, sign-in is locked for 30 s, doubling each time.
 
 ## Layout
 
